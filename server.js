@@ -3,13 +3,10 @@ const PORT=process.env.PORT||3000;
 const SYSTEM=process.env.SYSTEM_PROMPT||'Kamu adalah arvirmdn ai, asisten AI milik arvirmdnid. Jawab dengan ramah, singkat, dan jelas. Pakai bahasa yang dipakai pengguna (default Bahasa Indonesia).';
 
 const clean=v=>String(v).trim().replace(/^["']|["']$/g,'');
-// Penyedia AI dari Railway Variables: GROQ_API_KEY dan/atau GEMINI_API_KEY
-// Mode aktif diatur variabel PROVIDERS (default: gemini). Untuk mengaktifkan Groq lagi: PROVIDERS=gemini,groq
-const ENABLED=(process.env.PROVIDERS||'gemini').split(',').map(x=>x.trim().toLowerCase());
+// Penyedia AI: Gemini (kunci di Railway Variables: GEMINI_API_KEY)
 function providers(){
   const o={};
-  if(ENABLED.includes('groq')&&process.env.GROQ_API_KEY) o.groq={url:'https://api.groq.com/openai/v1/chat/completions',key:clean(process.env.GROQ_API_KEY),model:process.env.GROQ_MODEL||'llama-3.3-70b-versatile'};
-  if(ENABLED.includes('gemini')&&process.env.GEMINI_API_KEY) o.gemini={url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:clean(process.env.GEMINI_API_KEY),model:process.env.GEMINI_MODEL||'gemini-3.5-flash-lite'};
+  if(process.env.GEMINI_API_KEY) o.gemini={url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:clean(process.env.GEMINI_API_KEY),model:process.env.GEMINI_MODEL||'gemini-3.5-flash-lite'};
   return o;
 }
 
@@ -49,7 +46,7 @@ async function chat(req,res){
     if(!r.ok){
       const t=(await r.text()).slice(0,300);console.error('AI error',want||names[0],r.status,t);
       const msg={401:'API key tidak valid. Cek lagi key di Railway Variables.',403:'API key ditolak atau tidak punya akses.',
-        404:'Model tidak ditemukan. Isi GROQ_MODEL atau GEMINI_MODEL dengan nama model yang masih aktif.',
+        404:'Model tidak ditemukan. Isi GEMINI_MODEL dengan nama model yang masih aktif.',
         400:'Permintaan ditolak penyedia AI (kemungkinan nama model salah).',429:'AI sedang sibuk atau kuota gratis habis, coba lagi sebentar.'}[r.status]||('AI sedang bermasalah (kode '+r.status+'), coba lagi nanti.');
       return json(res,502,{error:msg+(process.env.DEBUG?' ['+r.status+'] '+t:'')});}
     const d=await r.json();
@@ -59,7 +56,7 @@ async function chat(req,res){
 
 
 async function diagnose(res){
-  const all=providers(),out={v:4,providers:Object.keys(all),tests:{}};
+  const all=providers(),out={v:5,providers:Object.keys(all),tests:{}};
   for(const [n,p] of Object.entries(all)){
     try{
       const r=await fetch(p.url,{method:'POST',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json',Authorization:'Bearer '+p.key},
@@ -76,7 +73,7 @@ http.createServer((req,res)=>{
   const url=req.url.split('?')[0];
   if(url==='/api/chat'&&req.method==='POST') return chat(req,res);
   if(url==='/api/test'&&process.env.DEBUG) return diagnose(res);
-  if(url==='/api/providers') return json(res,200,{available:Object.keys(providers()),v:4});
+  if(url==='/api/providers') return json(res,200,{available:Object.keys(providers()),v:5});
   // hanya index.html yang disajikan, file server tidak ikut terbuka
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache, no-store, must-revalidate'});
   fs.createReadStream(path.join(__dirname,'index.html')).pipe(res);

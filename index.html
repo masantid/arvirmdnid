@@ -90,7 +90,7 @@ p{color:var(--muted);line-height:1.6}
 .modes{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid var(--edge);margin-left:auto}
 .modes button{border:0;background:none;color:#fff;font:600 .8rem inherit;font-family:inherit;padding:7px 13px;border-radius:999px;cursor:pointer;opacity:.7;transition:transform .35s var(--spring),background .3s,opacity .3s}
 .modes button.on{background:rgba(255,255,255,.32);box-shadow:inset 0 1px 1px #fff;opacity:1;transform:scale(1.06)}
-.modes button:disabled{opacity:.3;cursor:not-allowed}
+.modes button:disabled{cursor:default}
 .note{align-self:center;font-size:.78rem;color:var(--muted)}
 .chat-head h2{font-size:1.15rem;letter-spacing:-.01em}.chat-head small{color:var(--muted)}
 .msgs{height:min(46vh,420px);overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:2px;scroll-behavior:smooth}
@@ -134,7 +134,7 @@ p{color:var(--muted);line-height:1.6}
   <section class="page" id="ai">
     <div class="card chat">
       <div class="chat-head"><div class="dot">AI</div><div><h2>arvirmdn ai</h2><small>Tanya apa saja</small></div>
-        <div class="modes" id="modes"><button data-p="groq">Groq</button><button data-p="gemini">Gemini</button></div></div>
+        <div class="modes" id="modes"><button data-p="gemini" class="on" disabled>Gemini</button></div></div>
       <div class="msgs" id="msgs"><div class="b ai">Halo! Aku arvirmdn ai 👋 Ada yang bisa aku bantu?</div></div>
       <button class="clear" id="clear">Hapus percakapan</button>
       <div class="compose"><input id="inp" placeholder="Tulis pesan..." maxlength="1000" autocomplete="off"><button id="send">Kirim</button></div>
@@ -252,22 +252,7 @@ async function send(){
 sendBtn.addEventListener('click',send);
 inp.addEventListener('keydown',e=>{if(e.key==='Enter')send()});
 document.getElementById('clear').addEventListener('click',()=>{chatHistory=[];msgsEl.innerHTML='<div class="b ai">Percakapan dihapus. Mau tanya apa lagi?</div>'});
-/* ===== Ganti mode Groq / Gemini ===== */
-const modeBtns=[...document.querySelectorAll('#modes button')];
-let mode='gemini';
-function setMode(m,announce){
-  mode=m;modeBtns.forEach(b=>b.classList.toggle('on',b.dataset.p===m));
-  try{localStorage.setItem('mode',m)}catch(e){}
-  if(announce){const n=document.createElement('div');n.className='note';n.textContent='Beralih ke '+(m==='groq'?'Groq':'Gemini');msgsEl.appendChild(n);msgsEl.scrollTop=msgsEl.scrollHeight}
-}
-modeBtns.forEach(b=>b.addEventListener('click',()=>{if(!b.disabled&&b.dataset.p!==mode)setMode(b.dataset.p,true)}));
-fetch('/api/providers').then(r=>r.json()).then(d=>{
-  const av=d.available||[];
-  modeBtns.forEach(b=>{b.hidden=!av.includes(b.dataset.p)});
-  document.getElementById('modes').hidden=av.length<2; // satu mode saja: sembunyikan pengganti
-  let saved=null;try{saved=localStorage.getItem('mode')}catch(e){}
-  setMode(av.includes(saved)?saved:(av[0]||'gemini'));
-}).catch(()=>setMode('gemini'));
+const mode='gemini'; // model yang dipakai
 </script>
 </body>
 </html>
