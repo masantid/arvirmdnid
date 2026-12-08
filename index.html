@@ -108,6 +108,13 @@ p{color:var(--muted);line-height:1.6}
 .compose input::placeholder{color:rgba(255,255,255,.55)}
 .compose button{border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.28);color:#fff;border-radius:999px;padding:0 18px;font:600 .9rem inherit;font-family:inherit;cursor:pointer;transition:transform .3s var(--spring)}
 .compose button:active{transform:scale(1.12)}.compose button:disabled{opacity:.5}
+.compose .att{width:38px;padding:0;display:grid;place-items:center;background:none;border:0}
+.att svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.prev{position:relative;align-self:flex-start;animation:in .4s var(--spring)}
+.prev[hidden]{display:none}
+.prev img{height:72px;max-width:160px;object-fit:cover;border-radius:16px;border:1px solid var(--edge);display:block}
+.prev button{position:absolute;top:-8px;right:-8px;width:24px;height:24px;border-radius:50%;border:1px solid var(--edge);background:rgba(0,0,0,.55);color:#fff;font-size:.7rem;cursor:pointer}
+.b img{display:block;max-width:100%;max-height:200px;border-radius:14px;margin-bottom:6px}
 .tools{display:flex;justify-content:space-between;align-items:center}
 .clear{align-self:flex-end;background:none;border:0;color:var(--muted);font:inherit;font-size:.8rem;cursor:pointer}
 @media(max-width:420px){.nav button{padding:12px 16px;font-size:.88rem}.nav svg{width:18px;height:18px}}
@@ -128,7 +135,7 @@ p{color:var(--muted);line-height:1.6}
 <main>
   <section class="page active" id="home">
     <div class="card">
-      <h1>Halo, selamat datang 👋</h1>
+      <h1 id="greet">Halo, selamat datang 👋</h1>
       <p>Ini website bertema liquid glass. Coba tekan menu di bawah dan lihat efek zoom kacanya.</p>
       <div class="chips"><span class="chip">Liquid Glass</span><span class="chip">Responsif</span><span class="chip">Railway</span></div>
     </div>
@@ -138,9 +145,10 @@ p{color:var(--muted);line-height:1.6}
     <div class="card chat">
       <div class="chat-head"><div class="dot">AI</div><div><h2>arvirmdn ai</h2><small>Tanya apa saja</small></div>
         <div class="modes" id="modes"><button data-p="gemini" class="on" disabled>Gemini</button></div></div>
-      <div class="msgs" id="msgs"><div class="b ai">Halo! Aku arvirmdn ai 👋 Ada yang bisa aku bantu?</div></div>
+      <div class="msgs" id="msgs"></div>
       <div class="tools"><button class="clear" id="snd">🔊 Suara nyala</button><button class="clear" id="clear">Hapus percakapan</button></div>
-      <div class="compose"><input id="inp" placeholder="Tulis pesan..." maxlength="1000" autocomplete="off"><button id="send">Kirim</button></div>
+      <div class="prev" id="prev" hidden><img id="prevImg" alt=""><button id="prevX" aria-label="Hapus gambar">✕</button></div>
+      <div class="compose"><button class="att" id="att" aria-label="Kirim gambar"><svg viewBox="0 0 24 24"><path d="M21 12.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.2-8.2"/></svg></button><input type="file" id="file" accept="image/*" hidden><input id="inp" placeholder="Tulis pesan..." maxlength="1000" autocomplete="off"><button id="send">Kirim</button></div>
     </div>
   </section>
 
@@ -230,7 +238,7 @@ window.addEventListener('resize',()=>setPill(activeBtn()));
 document.fonts.ready.then(()=>go(location.hash.slice(1)||'home'));
 /* ===== Chat AI ===== */
 const msgsEl=document.getElementById('msgs'),inp=document.getElementById('inp'),sendBtn=document.getElementById('send');
-let chatHistory=[],busy=false;
+let chatHistory=[],busy=false,pendingImg=null;
 function bubble(t,cls){const d=document.createElement('div');d.className='b '+cls;d.textContent=t;msgsEl.appendChild(d);msgsEl.scrollTop=msgsEl.scrollHeight;return d}
 /* ===== Suara (dibuat dengan Web Audio, tanpa file) ===== */
 let actx=null,soundOn=true;
@@ -264,24 +272,84 @@ async function typeOut(el,t){ // efek mengetik + suara
   for(let i=0,n=0;i<t.length;i+=3,n++){el.textContent=t.slice(0,i+3);msgsEl.scrollTop=msgsEl.scrollHeight;if(n%3===0&&t[i]!==' ')sfxTick();await new Promise(r=>setTimeout(r,12))}
   el.textContent=t;
 }
+/* ===== Gambar: pilih, kecilkan, pratinjau ===== */
+const fileEl=document.getElementById('file'),prevEl=document.getElementById('prev'),prevImg=document.getElementById('prevImg');
+document.getElementById('att').addEventListener('click',()=>fileEl.click());
+document.getElementById('prevX').addEventListener('click',()=>setImg(null));
+function setImg(u){pendingImg=u;prevEl.hidden=!u;if(u)prevImg.src=u;else fileEl.value=''}
+fileEl.addEventListener('change',()=>{
+  const f=fileEl.files[0];if(!f)return;
+  if(!f.type.startsWith('image/')){alert('Pilih file gambar ya.');return}
+  const url=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{ // kecilkan ke maks 1024px, JPEG, supaya ringan dan hemat kuota
+    const k=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement('canvas');
+    c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+    URL.revokeObjectURL(url);setImg(c.toDataURL('image/jpeg',.8));
+  };
+  im.onerror=()=>{URL.revokeObjectURL(url);alert('Gambar tidak bisa dibaca.')};
+  im.src=url;
+});
+function bubbleImg(src,text){
+  const d=document.createElement('div');d.className='b me';
+  if(src){const i=document.createElement('img');i.src=src;d.appendChild(i)}
+  if(text)d.appendChild(document.createTextNode(text));
+  msgsEl.appendChild(d);msgsEl.scrollTop=msgsEl.scrollHeight;
+}
+
+/* ===== Riwayat chat tersimpan (teks saja; gambar tidak disimpan) ===== */
+const KEY='chat_v1';
+function saveChat(){
+  try{localStorage.setItem(KEY,JSON.stringify(chatHistory.slice(-40).map(m=>({role:m.role,content:m.content,img:!!m.img}))))}catch(e){}
+}
+function greeting(){
+  const h=new Date().getHours();
+  return h>=4&&h<11?'Selamat pagi':h>=11&&h<15?'Selamat siang':h>=15&&h<18?'Selamat sore':'Selamat malam';
+}
+function welcome(){const d=document.createElement('div');d.className='b ai';d.textContent=greeting()+'! Aku arvirmdn ai 👋 Kamu juga bisa kirim gambar lewat ikon 📎.';msgsEl.appendChild(d)}
+function restoreChat(){
+  msgsEl.innerHTML='';welcome();
+  try{
+    const s=JSON.parse(localStorage.getItem(KEY)||'[]');
+    if(Array.isArray(s))s.forEach(m=>{
+      if(!m||typeof m.content!=='string')return;
+      chatHistory.push({role:m.role,content:m.content});
+      if(m.role==='user')bubbleImg(null,(m.img?'📷 (gambar) ':'')+m.content);else bubble(m.content,'ai');
+    });
+  }catch(e){}
+  msgsEl.scrollTop=msgsEl.scrollHeight;
+}
+
+/* ===== Sapaan sesuai waktu di Home ===== */
+function setGreet(){document.getElementById('greet').textContent=greeting()+' 👋'}
+setGreet();setInterval(setGreet,60000);
+
 async function send(){
-  const t=inp.value.trim();if(!t||busy)return;
-  busy=true;sendBtn.disabled=true;inp.value='';
-  bubble(t,'me');sfxSend();chatHistory.push({role:'user',content:t});
+  let t=inp.value.trim();const img=pendingImg;
+  if((!t&&!img)||busy)return;
+  if(!t)t='Tolong jelaskan gambar ini.';
+  busy=true;sendBtn.disabled=true;inp.value='';setImg(null);
+  bubbleImg(img,t);sfxSend();chatHistory.push({role:'user',content:t,img:img||undefined});saveChat();
   const w=bubble('','ai typing');w.innerHTML='<span></span><span></span><span></span>';
   try{
-    const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:chatHistory,provider:mode})});
+    // gambar hanya ikut di pesan terakhir
+    const msgs=chatHistory.map((m,i)=>({role:m.role,content:m.content,...(i===chatHistory.length-1&&m.img?{image:m.img}:{})}));
+    const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:msgs,provider:mode})});
     const raw=await r.text();let d;
-    try{d=JSON.parse(raw)}catch(e){throw new Error('Server belum memakai server.js terbaru atau sedang error. Pastikan server.js sudah di-push dan Railway selesai deploy.')}
+    try{d=JSON.parse(raw)}catch(e){throw new Error(r.status===413?'Gambar terlalu besar, coba gambar lain.':'Server belum memakai server.js terbaru atau sedang error. Pastikan server.js sudah di-push dan Railway selesai deploy.')}
     w.className='b ai';
     if(!r.ok)throw new Error(d.error||'Terjadi kesalahan.');
-    await typeOut(w,d.reply);chatHistory.push({role:'assistant',content:d.reply});
-  }catch(e){w.className='b ai err';w.textContent=e.message||'Tidak bisa terhubung ke server.';chatHistory.pop();}
+    await typeOut(w,d.reply);chatHistory.push({role:'assistant',content:d.reply});saveChat();
+  }catch(e){w.className='b ai err';w.textContent=e.message||'Tidak bisa terhubung ke server.';chatHistory.pop();saveChat();}
   busy=false;sendBtn.disabled=false;inp.focus();
 }
 sendBtn.addEventListener('click',send);
 inp.addEventListener('keydown',e=>{if(e.key==='Enter')send()});
-document.getElementById('clear').addEventListener('click',()=>{chatHistory=[];msgsEl.innerHTML='<div class="b ai">Percakapan dihapus. Mau tanya apa lagi?</div>'});
+document.getElementById('clear').addEventListener('click',()=>{
+  chatHistory=[];setImg(null);try{localStorage.removeItem(KEY)}catch(e){}
+  msgsEl.innerHTML='';welcome();
+});
+restoreChat();
 const mode='gemini'; // model yang dipakai
 /* ===== Latar mengikuti kursor / kemiringan HP ===== */
 (function(){
