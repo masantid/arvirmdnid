@@ -108,6 +108,7 @@ p{color:var(--muted);line-height:1.6}
 .compose input::placeholder{color:rgba(255,255,255,.55)}
 .compose button{border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.28);color:#fff;border-radius:999px;padding:0 18px;font:600 .9rem inherit;font-family:inherit;cursor:pointer;transition:transform .3s var(--spring)}
 .compose button:active{transform:scale(1.12)}.compose button:disabled{opacity:.5}
+.tools{display:flex;justify-content:space-between;align-items:center}
 .clear{align-self:flex-end;background:none;border:0;color:var(--muted);font:inherit;font-size:.8rem;cursor:pointer}
 @media(max-width:420px){.nav button{padding:12px 16px;font-size:.88rem}.nav svg{width:18px;height:18px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -138,7 +139,7 @@ p{color:var(--muted);line-height:1.6}
       <div class="chat-head"><div class="dot">AI</div><div><h2>arvirmdn ai</h2><small>Tanya apa saja</small></div>
         <div class="modes" id="modes"><button data-p="gemini" class="on" disabled>Gemini</button></div></div>
       <div class="msgs" id="msgs"><div class="b ai">Halo! Aku arvirmdn ai 👋 Ada yang bisa aku bantu?</div></div>
-      <button class="clear" id="clear">Hapus percakapan</button>
+      <div class="tools"><button class="clear" id="snd">🔊 Suara nyala</button><button class="clear" id="clear">Hapus percakapan</button></div>
       <div class="compose"><input id="inp" placeholder="Tulis pesan..." maxlength="1000" autocomplete="off"><button id="send">Kirim</button></div>
     </div>
   </section>
@@ -231,15 +232,42 @@ document.fonts.ready.then(()=>go(location.hash.slice(1)||'home'));
 const msgsEl=document.getElementById('msgs'),inp=document.getElementById('inp'),sendBtn=document.getElementById('send');
 let chatHistory=[],busy=false;
 function bubble(t,cls){const d=document.createElement('div');d.className='b '+cls;d.textContent=t;msgsEl.appendChild(d);msgsEl.scrollTop=msgsEl.scrollHeight;return d}
-async function typeOut(el,t){ // efek mengetik
-  el.textContent='';
-  for(let i=0;i<t.length;i+=3){el.textContent=t.slice(0,i+3);msgsEl.scrollTop=msgsEl.scrollHeight;await new Promise(r=>setTimeout(r,12))}
+/* ===== Suara (dibuat dengan Web Audio, tanpa file) ===== */
+let actx=null,soundOn=true;
+try{soundOn=localStorage.getItem('sound')!=='off'}catch(e){}
+function ac(){
+  try{
+    if(!actx){const C=window.AudioContext||window.webkitAudioContext;if(C)actx=new C()}
+    if(actx&&actx.state==='suspended')actx.resume();
+  }catch(e){actx=null}
+  return actx;
+}
+function tone(f,t,d,v,type,to){ // nada pendek dengan fade out halus
+  const a=ac();if(!a||!soundOn)return;
+  const o=a.createOscillator(),g=a.createGain(),s=a.currentTime+t;
+  o.type=type||'sine';o.frequency.setValueAtTime(f,s);if(to)o.frequency.exponentialRampToValueAtTime(to,s+d);
+  g.gain.setValueAtTime(0.0001,s);g.gain.exponentialRampToValueAtTime(v,s+.012);g.gain.exponentialRampToValueAtTime(0.0001,s+d);
+  o.connect(g).connect(a.destination);o.start(s);o.stop(s+d+.02);
+}
+const sfxSend=()=>{tone(520,0,.11,.07,'sine',900)};                       // pop kecil
+const sfxReply=()=>{tone(880,0,.5,.07);tone(1318.5,.09,.6,.06);tone(1760,.19,.7,.04)}; // denting kaca
+const sfxTick=()=>{tone(1900+Math.random()*500,0,.03,.012,'triangle')};  // ketukan halus
+function refreshSnd(){document.getElementById('snd').textContent=soundOn?'🔊 Suara nyala':'🔇 Suara mati'}
+document.getElementById('snd').addEventListener('click',()=>{
+  soundOn=!soundOn;try{localStorage.setItem('sound',soundOn?'on':'off')}catch(e){}
+  refreshSnd();if(soundOn){ac();sfxReply()}
+});
+refreshSnd();
+
+async function typeOut(el,t){ // efek mengetik + suara
+  el.textContent='';sfxReply();
+  for(let i=0,n=0;i<t.length;i+=3,n++){el.textContent=t.slice(0,i+3);msgsEl.scrollTop=msgsEl.scrollHeight;if(n%3===0&&t[i]!==' ')sfxTick();await new Promise(r=>setTimeout(r,12))}
   el.textContent=t;
 }
 async function send(){
   const t=inp.value.trim();if(!t||busy)return;
   busy=true;sendBtn.disabled=true;inp.value='';
-  bubble(t,'me');chatHistory.push({role:'user',content:t});
+  bubble(t,'me');sfxSend();chatHistory.push({role:'user',content:t});
   const w=bubble('','ai typing');w.innerHTML='<span></span><span></span><span></span>';
   try{
     const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:chatHistory,provider:mode})});
