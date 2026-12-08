@@ -2,11 +2,14 @@ const http=require('http'),fs=require('fs'),path=require('path');
 const PORT=process.env.PORT||3000;
 const SYSTEM=process.env.SYSTEM_PROMPT||'Kamu adalah arvirmdn ai, asisten AI milik arvirmdnid. Jawab dengan ramah, singkat, dan jelas. Pakai bahasa yang dipakai pengguna (default Bahasa Indonesia).';
 
+const clean=v=>String(v).trim().replace(/^["']|["']$/g,'');
 // Penyedia AI dari Railway Variables: GROQ_API_KEY dan/atau GEMINI_API_KEY
+// Mode aktif diatur variabel PROVIDERS (default: gemini). Untuk mengaktifkan Groq lagi: PROVIDERS=gemini,groq
+const ENABLED=(process.env.PROVIDERS||'gemini').split(',').map(x=>x.trim().toLowerCase());
 function providers(){
   const o={};
-  if(process.env.GROQ_API_KEY) o.groq={url:'https://api.groq.com/openai/v1/chat/completions',key:process.env.GROQ_API_KEY,model:process.env.GROQ_MODEL||'llama-3.3-70b-versatile'};
-  if(process.env.GEMINI_API_KEY) o.gemini={url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:process.env.GEMINI_API_KEY,model:process.env.GEMINI_MODEL||'gemini-2.5-flash'};
+  if(ENABLED.includes('groq')&&process.env.GROQ_API_KEY) o.groq={url:'https://api.groq.com/openai/v1/chat/completions',key:clean(process.env.GROQ_API_KEY),model:process.env.GROQ_MODEL||'llama-3.3-70b-versatile'};
+  if(ENABLED.includes('gemini')&&process.env.GEMINI_API_KEY) o.gemini={url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:clean(process.env.GEMINI_API_KEY),model:process.env.GEMINI_MODEL||'gemini-2.5-flash'};
   return o;
 }
 
@@ -26,7 +29,7 @@ function json(res,code,obj){res.writeHead(code,{'Content-Type':'application/json
 
 async function chat(req,res){
   const all=providers(),names=Object.keys(all);
-  if(!names.length) return json(res,500,{error:'AI belum diaktifkan. Isi GROQ_API_KEY atau GEMINI_API_KEY di Railway Variables.'});
+  if(!names.length) return json(res,500,{error:'AI belum diaktifkan. Isi GEMINI_API_KEY di Railway Variables.'});
   const ip=(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
   let body='';
   for await(const c of req){body+=c;if(body.length>20000) return json(res,413,{error:'Pesan terlalu besar.'});}
@@ -43,8 +46,12 @@ async function chat(req,res){
     const r=await fetch(p.url,{method:'POST',signal:AbortSignal.timeout(30000),
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+p.key},
       body:JSON.stringify({model:p.model,max_tokens:600,messages:[{role:'system',content:SYSTEM},...msgs]})});
-    if(!r.ok){console.error('AI error',r.status,(await r.text()).slice(0,300));
-      return json(res,502,{error:r.status===429?'AI sedang sibuk, coba lagi sebentar.':'AI sedang bermasalah, coba lagi nanti.'});}
+    if(!r.ok){
+      const t=(await r.text()).slice(0,300);console.error('AI error',want||names[0],r.status,t);
+      const msg={401:'API key tidak valid. Cek lagi key di Railway Variables.',403:'API key ditolak atau tidak punya akses.',
+        404:'Model tidak ditemukan. Isi GROQ_MODEL atau GEMINI_MODEL dengan nama model yang masih aktif.',
+        400:'Permintaan ditolak penyedia AI (kemungkinan nama model salah).',429:'AI sedang sibuk atau kuota gratis habis, coba lagi sebentar.'}[r.status]||'AI sedang bermasalah, coba lagi nanti.';
+      return json(res,502,{error:msg+(process.env.DEBUG?' ['+r.status+'] '+t:'')});}
     const d=await r.json();
     json(res,200,{reply:(d.choices?.[0]?.message?.content||'').trim()||'(tidak ada jawaban)'});
   }catch(e){console.error(e);json(res,502,{error:'AI tidak merespons, coba lagi.'});}
