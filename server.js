@@ -2,11 +2,12 @@ const http=require('http'),fs=require('fs'),path=require('path');
 const PORT=process.env.PORT||3000;
 const SYSTEM=process.env.SYSTEM_PROMPT||'Kamu adalah arvirmdn ai, asisten AI milik arvirmdnid. Jawab dengan ramah, singkat, dan jelas. Pakai bahasa yang dipakai pengguna (default Bahasa Indonesia).';
 
-// Pilih penyedia AI dari Railway Variables: GROQ_API_KEY atau GEMINI_API_KEY
-function provider(){
-  if(process.env.GROQ_API_KEY) return {url:'https://api.groq.com/openai/v1/chat/completions',key:process.env.GROQ_API_KEY,model:process.env.AI_MODEL||'llama-3.3-70b-versatile'};
-  if(process.env.GEMINI_API_KEY) return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:process.env.GEMINI_API_KEY,model:process.env.AI_MODEL||'gemini-2.5-flash'};
-  return null;
+// Penyedia AI dari Railway Variables: GROQ_API_KEY dan/atau GEMINI_API_KEY
+function providers(){
+  const o={};
+  if(process.env.GROQ_API_KEY) o.groq={url:'https://api.groq.com/openai/v1/chat/completions',key:process.env.GROQ_API_KEY,model:process.env.GROQ_MODEL||'llama-3.3-70b-versatile'};
+  if(process.env.GEMINI_API_KEY) o.gemini={url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:process.env.GEMINI_API_KEY,model:process.env.GEMINI_MODEL||'gemini-2.5-flash'};
+  return o;
 }
 
 // Batas pemakaian: per IP (20 pesan / 10 menit) dan total harian
@@ -24,13 +25,15 @@ setInterval(()=>hits.clear(),3600000).unref();
 function json(res,code,obj){res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(obj));}
 
 async function chat(req,res){
-  const p=provider();
-  if(!p) return json(res,500,{error:'AI belum diaktifkan. Isi GROQ_API_KEY atau GEMINI_API_KEY di Railway Variables.'});
+  const all=providers(),names=Object.keys(all);
+  if(!names.length) return json(res,500,{error:'AI belum diaktifkan. Isi GROQ_API_KEY atau GEMINI_API_KEY di Railway Variables.'});
   const ip=(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
   let body='';
   for await(const c of req){body+=c;if(body.length>20000) return json(res,413,{error:'Pesan terlalu besar.'});}
-  let msgs;
-  try{msgs=JSON.parse(body).messages}catch{return json(res,400,{error:'Format salah.'})}
+  let msgs,want;
+  try{const j=JSON.parse(body);msgs=j.messages;want=j.provider}catch{return json(res,400,{error:'Format salah.'})}
+  if(want&&!all[want]) return json(res,400,{error:'Mode '+want+' belum diaktifkan di server.'});
+  const p=all[want||names[0]];
   if(!Array.isArray(msgs)) return json(res,400,{error:'Format salah.'});
   msgs=msgs.filter(m=>m&&(m.role==='user'||m.role==='assistant')&&typeof m.content==='string')
            .map(m=>({role:m.role,content:m.content.slice(0,1000)})).slice(-10);
@@ -50,6 +53,7 @@ async function chat(req,res){
 http.createServer((req,res)=>{
   const url=req.url.split('?')[0];
   if(url==='/api/chat'&&req.method==='POST') return chat(req,res);
+  if(url==='/api/providers') return json(res,200,{available:Object.keys(providers())});
   // hanya index.html yang disajikan, file server tidak ikut terbuka
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache, no-store, must-revalidate'});
   fs.createReadStream(path.join(__dirname,'index.html')).pipe(res);
