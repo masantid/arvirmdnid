@@ -240,7 +240,8 @@ async function send(){
   const w=bubble('','ai typing');w.innerHTML='<span></span><span></span><span></span>';
   try{
     const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:chatHistory,provider:mode})});
-    const d=await r.json();
+    const raw=await r.text();let d;
+    try{d=JSON.parse(raw)}catch(e){throw new Error('Server belum memakai server.js terbaru atau sedang error. Pastikan server.js sudah di-push dan Railway selesai deploy.')}
     w.className='b ai';
     if(!r.ok)throw new Error(d.error||'Terjadi kesalahan.');
     await typeOut(w,d.reply);chatHistory.push({role:'assistant',content:d.reply});
