@@ -50,17 +50,33 @@ async function chat(req,res){
       const t=(await r.text()).slice(0,300);console.error('AI error',want||names[0],r.status,t);
       const msg={401:'API key tidak valid. Cek lagi key di Railway Variables.',403:'API key ditolak atau tidak punya akses.',
         404:'Model tidak ditemukan. Isi GROQ_MODEL atau GEMINI_MODEL dengan nama model yang masih aktif.',
-        400:'Permintaan ditolak penyedia AI (kemungkinan nama model salah).',429:'AI sedang sibuk atau kuota gratis habis, coba lagi sebentar.'}[r.status]||'AI sedang bermasalah, coba lagi nanti.';
+        400:'Permintaan ditolak penyedia AI (kemungkinan nama model salah).',429:'AI sedang sibuk atau kuota gratis habis, coba lagi sebentar.'}[r.status]||('AI sedang bermasalah (kode '+r.status+'), coba lagi nanti.');
       return json(res,502,{error:msg+(process.env.DEBUG?' ['+r.status+'] '+t:'')});}
     const d=await r.json();
     json(res,200,{reply:(d.choices?.[0]?.message?.content||'').trim()||'(tidak ada jawaban)'});
   }catch(e){console.error(e);json(res,502,{error:'AI tidak merespons, coba lagi.'});}
 }
 
+
+async function diagnose(res){
+  const all=providers(),out={v:4,providers:Object.keys(all),tests:{}};
+  for(const [n,p] of Object.entries(all)){
+    try{
+      const r=await fetch(p.url,{method:'POST',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json',Authorization:'Bearer '+p.key},
+        body:JSON.stringify({model:p.model,max_tokens:20,messages:[{role:'user',content:'Say hi'}]})});
+      const t=await r.text();out.tests[n]={model:p.model,status:r.status,body:t.slice(0,400)};
+      if(!r.ok){try{const m=await fetch(p.url.replace('/chat/completions','/models'),{headers:{Authorization:'Bearer '+p.key},signal:AbortSignal.timeout(15000)});
+        const j=await m.json();out.tests[n].models=(j.data||[]).map(x=>x.id).slice(0,40);}catch(e){out.tests[n].models='gagal: '+e.message}}
+    }catch(e){out.tests[n]={model:p.model,error:String(e.cause&&e.cause.code||e.message)}}
+  }
+  json(res,200,out);
+}
+
 http.createServer((req,res)=>{
   const url=req.url.split('?')[0];
   if(url==='/api/chat'&&req.method==='POST') return chat(req,res);
-  if(url==='/api/providers') return json(res,200,{available:Object.keys(providers())});
+  if(url==='/api/test'&&process.env.DEBUG) return diagnose(res);
+  if(url==='/api/providers') return json(res,200,{available:Object.keys(providers()),v:4});
   // hanya index.html yang disajikan, file server tidak ikut terbuka
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache, no-store, must-revalidate'});
   fs.createReadStream(path.join(__dirname,'index.html')).pipe(res);
