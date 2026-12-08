@@ -9,7 +9,7 @@ const ENABLED=(process.env.PROVIDERS||'gemini').split(',').map(x=>x.trim().toLow
 function providers(){
   const o={};
   if(ENABLED.includes('groq')&&process.env.GROQ_API_KEY) o.groq={url:'https://api.groq.com/openai/v1/chat/completions',key:clean(process.env.GROQ_API_KEY),model:process.env.GROQ_MODEL||'llama-3.3-70b-versatile'};
-  if(ENABLED.includes('gemini')&&process.env.GEMINI_API_KEY) o.gemini={url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:clean(process.env.GEMINI_API_KEY),model:process.env.GEMINI_MODEL||'gemini-2.5-flash-lite'};
+  if(ENABLED.includes('gemini')&&process.env.GEMINI_API_KEY) o.gemini={url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:clean(process.env.GEMINI_API_KEY),model:process.env.GEMINI_MODEL||'gemini-3.5-flash-lite'};
   return o;
 }
 
