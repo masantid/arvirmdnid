@@ -58,20 +58,28 @@ p{color:var(--muted);line-height:1.6}
 .nav.pop{animation:pop .6s var(--spring)}
 @keyframes pop{0%{transform:translateX(-50%) scale(1)}40%{transform:translateX(-50%) scale(1.2)}100%{transform:translateX(-50%) scale(1)}}
 
-.pill{ /* kaca cair yang bergeser ke menu aktif */
+.pill{ /* lensa kaca cair: bisa digeser */
   position:absolute;top:6px;bottom:6px;left:6px;border-radius:999px;
-  background:rgba(255,255,255,.28);border:1px solid rgba(255,255,255,.6);
-  box-shadow:inset 0 1px 1px #fff,0 6px 18px rgba(0,0,0,.2);
-  transition:transform .55s var(--spring),width .55s var(--spring);
+  background:radial-gradient(120% 140% at 30% 0%,rgba(255,255,255,.55),rgba(255,255,255,.18) 60%);
+  border:1px solid rgba(255,255,255,.7);
+  box-shadow:inset 0 2px 2px #fff,inset 0 -6px 14px rgba(255,255,255,.18),0 8px 22px rgba(0,0,0,.22);
+  transform:translateX(var(--px,0px)) scale(var(--ps,1));
+  transition:transform .55s var(--spring),width .55s var(--spring),box-shadow .3s;
 }
-.nav.press .pill{filter:brightness(1.2)}
+.nav{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.nav.drag{cursor:grabbing}
+.nav.drag .pill{
+  --ps:1.4;transition:transform .09s ease-out,width .25s var(--spring);
+  box-shadow:inset 0 2px 3px #fff,inset 0 -10px 20px rgba(255,255,255,.28),0 14px 34px rgba(0,0,0,.32);
+  backdrop-filter:blur(2px) saturate(220%) brightness(1.15);-webkit-backdrop-filter:blur(2px) saturate(220%) brightness(1.15);
+}
+.nav.drag button{transition:transform .12s ease-out,opacity .2s;opacity:.9}
 .nav button{
   position:relative;z-index:1;border:0;background:none;color:#fff;cursor:pointer;
   font:600 .95rem inherit;font-family:inherit;padding:14px 26px;border-radius:999px;
   display:flex;align-items:center;gap:8px;transition:transform .4s var(--spring),opacity .3s;opacity:.75;
 }
 .nav button.active{opacity:1}
-.nav button:active{transform:scale(1.12)}
 .nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -121,26 +129,61 @@ p{color:var(--muted);line-height:1.6}
 <script>
 const nav=document.getElementById('nav'),pill=document.getElementById('pill');
 const btns=[...nav.querySelectorAll('button')];
+const activeBtn=()=>btns.find(b=>b.classList.contains('active'));
 
-function movePill(btn){
-  pill.style.width=btn.offsetWidth+'px';
-  pill.style.transform=`translateX(${btn.offsetLeft-6}px)`;
+function setPill(btn,x){ // x = titik tengah lensa (opsional)
+  const w=btn.offsetWidth;
+  let t=x==null?btn.offsetLeft-6:x-w/2-6;
+  t=Math.max(0,Math.min(t,nav.offsetWidth-12-w));
+  pill.style.width=w+'px';
+  pill.style.setProperty('--px',t+'px');
 }
 function go(id){
   const btn=btns.find(b=>b.dataset.page===id)||btns[0];
   btns.forEach(b=>b.classList.toggle('active',b===btn));
   document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===btn.dataset.page));
-  movePill(btn);
+  setPill(btn);
   nav.classList.remove('pop');void nav.offsetWidth;nav.classList.add('pop');
   history.replaceState(null,'','#'+btn.dataset.page);
 }
-btns.forEach(b=>b.addEventListener('click',()=>go(b.dataset.page)));
 
-// zoom saat ditekan
-['pointerdown'].forEach(e=>nav.addEventListener(e,()=>nav.classList.add('press')));
-['pointerup','pointerleave','pointercancel'].forEach(e=>nav.addEventListener(e,()=>nav.classList.remove('press')));
+/* ===== Lensa yang bisa digeser ===== */
+let dragging=false;
+function localX(e){
+  const r=nav.getBoundingClientRect(),k=r.width/nav.offsetWidth;
+  return (e.clientX-r.left)/k;
+}
+function nearest(x){
+  return btns.reduce((a,b)=>Math.abs(x-(b.offsetLeft+b.offsetWidth/2))<Math.abs(x-(a.offsetLeft+a.offsetWidth/2))?b:a);
+}
+function update(e){
+  const x=localX(e),n=nearest(x);
+  setPill(n,x);
+  btns.forEach(b=>{ // efek kaca pembesar: ikon/teks dekat lensa membesar
+    const d=Math.abs(x-(b.offsetLeft+b.offsetWidth/2));
+    b.style.transform='scale('+(1+.32*Math.max(0,1-d/120))+')';
+    b.style.opacity=b===n?1:.7;
+  });
+  return n;
+}
+nav.addEventListener('pointerdown',e=>{
+  dragging=true;nav.setPointerCapture(e.pointerId);
+  nav.classList.add('press','drag');update(e);
+});
+nav.addEventListener('pointermove',e=>{if(dragging)update(e)});
+function release(e){
+  if(!dragging)return;
+  dragging=false;
+  const n=e.type==='pointercancel'?activeBtn():nearest(localX(e));
+  nav.classList.remove('press','drag');
+  btns.forEach(b=>{b.style.transform='';b.style.opacity=''});
+  go(n.dataset.page);
+}
+nav.addEventListener('pointerup',release);
+nav.addEventListener('pointercancel',release);
+btns.forEach(b=>b.addEventListener('click',e=>{if(e.detail===0)go(b.dataset.page)})); // keyboard
 
-window.addEventListener('resize',()=>movePill(btns.find(b=>b.classList.contains('active'))));
+window.addEventListener('resize',()=>setPill(activeBtn()));
 document.fonts.ready.then(()=>go(location.hash.slice(1)||'home'));
 </script>
 </body>
