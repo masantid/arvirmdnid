@@ -81,6 +81,27 @@ p{color:var(--muted);line-height:1.6}
 }
 .nav button.active{opacity:1}
 .nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ===== Chat AI ===== */
+.chat{display:flex;flex-direction:column;gap:14px;padding:20px}
+.chat-head{display:flex;align-items:center;gap:12px}
+.chat-head .dot{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:linear-gradient(135deg,#22e0c0,#4f7cff);border:1px solid var(--edge)}
+.chat-head h2{font-size:1.15rem;letter-spacing:-.01em}.chat-head small{color:var(--muted)}
+.msgs{height:min(46vh,420px);overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:2px;scroll-behavior:smooth}
+.b{max-width:86%;padding:10px 14px;border-radius:20px;line-height:1.5;font-size:.95rem;white-space:pre-wrap;word-wrap:break-word;animation:in .4s var(--spring)}
+.b.ai{align-self:flex-start;background:rgba(255,255,255,.16);border:1px solid var(--edge);border-bottom-left-radius:6px}
+.b.me{align-self:flex-end;background:rgba(79,124,255,.55);border:1px solid rgba(255,255,255,.4);border-bottom-right-radius:6px}
+.b.err{color:#ffd0d0}
+.typing span{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:#fff;opacity:.5;animation:bl 1s infinite}
+.typing span:nth-child(2){animation-delay:.15s}.typing span:nth-child(3){animation-delay:.3s}
+@keyframes bl{50%{opacity:1;transform:translateY(-4px)}}
+.compose{display:flex;gap:8px;padding:6px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid var(--edge)}
+.compose input{flex:1;min-width:0;background:none;border:0;outline:0;color:#fff;font:inherit;font-size:16px;padding:8px 14px}
+.compose input::placeholder{color:rgba(255,255,255,.55)}
+.compose button{border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.28);color:#fff;border-radius:999px;padding:0 18px;font:600 .9rem inherit;font-family:inherit;cursor:pointer;transition:transform .3s var(--spring)}
+.compose button:active{transform:scale(1.12)}.compose button:disabled{opacity:.5}
+.clear{align-self:flex-end;background:none;border:0;color:var(--muted);font:inherit;font-size:.8rem;cursor:pointer}
+@media(max-width:420px){.nav button{padding:12px 16px;font-size:.88rem}.nav svg{width:18px;height:18px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -104,6 +125,15 @@ p{color:var(--muted);line-height:1.6}
     </div>
   </section>
 
+  <section class="page" id="ai">
+    <div class="card chat">
+      <div class="chat-head"><div class="dot">AI</div><div><h2>arvirmdn ai</h2><small>Tanya apa saja</small></div></div>
+      <div class="msgs" id="msgs"><div class="b ai">Halo! Aku arvirmdn ai 👋 Ada yang bisa aku bantu?</div></div>
+      <button class="clear" id="clear">Hapus percakapan</button>
+      <div class="compose"><input id="inp" placeholder="Tulis pesan..." maxlength="1000" autocomplete="off"><button id="send">Kirim</button></div>
+    </div>
+  </section>
+
   <section class="page" id="profil">
     <div class="card">
       <div class="avatar">A</div>
@@ -120,6 +150,9 @@ p{color:var(--muted);line-height:1.6}
   <div class="pill" id="pill"></div>
   <button data-page="home" class="active">
     <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home
+  </button>
+  <button data-page="ai">
+    <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>AI
   </button>
   <button data-page="profil">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Profil
@@ -185,6 +218,32 @@ btns.forEach(b=>b.addEventListener('click',e=>{if(e.detail===0)go(b.dataset.page
 
 window.addEventListener('resize',()=>setPill(activeBtn()));
 document.fonts.ready.then(()=>go(location.hash.slice(1)||'home'));
+/* ===== Chat AI ===== */
+const msgsEl=document.getElementById('msgs'),inp=document.getElementById('inp'),sendBtn=document.getElementById('send');
+let chatHistory=[],busy=false;
+function bubble(t,cls){const d=document.createElement('div');d.className='b '+cls;d.textContent=t;msgsEl.appendChild(d);msgsEl.scrollTop=msgsEl.scrollHeight;return d}
+async function typeOut(el,t){ // efek mengetik
+  el.textContent='';
+  for(let i=0;i<t.length;i+=3){el.textContent=t.slice(0,i+3);msgsEl.scrollTop=msgsEl.scrollHeight;await new Promise(r=>setTimeout(r,12))}
+  el.textContent=t;
+}
+async function send(){
+  const t=inp.value.trim();if(!t||busy)return;
+  busy=true;sendBtn.disabled=true;inp.value='';
+  bubble(t,'me');chatHistory.push({role:'user',content:t});
+  const w=bubble('','ai typing');w.innerHTML='<span></span><span></span><span></span>';
+  try{
+    const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:chatHistory})});
+    const d=await r.json();
+    w.className='b ai';
+    if(!r.ok)throw new Error(d.error||'Terjadi kesalahan.');
+    await typeOut(w,d.reply);chatHistory.push({role:'assistant',content:d.reply});
+  }catch(e){w.className='b ai err';w.textContent=e.message||'Tidak bisa terhubung ke server.';chatHistory.pop();}
+  busy=false;sendBtn.disabled=false;inp.focus();
+}
+sendBtn.addEventListener('click',send);
+inp.addEventListener('keydown',e=>{if(e.key==='Enter')send()});
+document.getElementById('clear').addEventListener('click',()=>{chatHistory=[];msgsEl.innerHTML='<div class="b ai">Percakapan dihapus. Mau tanya apa lagi?</div>'});
 </script>
 </body>
 </html>
